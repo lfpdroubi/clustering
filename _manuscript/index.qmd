@@ -1,0 +1,224 @@
+---
+title: Clustering
+authors:
+  - name: Luiz F. P. Droubi
+    affiliation: 
+      - name: Grupo de Observação e Transformação do Território
+        city: Florianópolis
+        state: SC
+        url: https://gott.ufsc.br/
+    roles: author
+    corresponding: true
+lang: pt-br
+date: today
+date-format: "DD/MM/YYYY"
+bibliography: references.bib
+---
+
+## Introdução
+
+Ver https://rpubs.com/Paul_Rucki/934296 e https://compgenomr.github.io/book/clustering-grouping-samples-based-on-their-similarity.html#hiearchical-clustering
+
+## Revisão Bibliográfica
+
+## Estudos de Casos
+
+### Dados
+
+```{r}
+# library(appraiseR)
+# data(zilli_2020)
+library(sf)
+zilli_2020 <- readRDS("./data/zilli_2020.rds")
+```
+
+```{r}
+head(zilli_2020)
+```
+
+```{r}
+# library(ggplot2)
+# ggplot(zilli_2020, aes(x = PU, y = PC)) +
+#   geom_boxplot()
+library(tukeyedar)
+tukeyedar::eda_boxls(zilli_2020, PU, PC)
+```
+
+```{r}
+# ggplot(zilli_2020, aes(x = NG, y = PC)) +
+#  geom_boxplot()
+tukeyedar::eda_boxls(zilli_2020, NG, PC)
+```
+
+```{r}
+#| eval: false
+library(sjmisc)
+frq(zilli_2020, PC, NG)
+```
+
+```{r}
+library(sjPlot)
+sjt.xtab(zilli_2020$PC, zilli_2020$NG, show.col.prc = TRUE)
+```
+
+### Modelo Multinomial
+
+```{r}
+library(nnet)
+model1 <- multinom(PC ~ NG + ND + NB + PU, data = zilli_2020)
+```
+
+```{r}
+summary(model1)
+```
+
+```{r}
+tab_model(model1)
+```
+
+```{r}
+predict(model1)
+```
+
+```{r}
+zilli_2020$PC
+```
+
+### Árvore de Decisão
+
+#### Primeiro modelo
+
+```{r}
+library(rpart)
+tree <- rpart(PC ~ PU + NG + ND + NB, data = zilli_2020)
+par(xpd = NA) # otherwise on some devices the text is clipped
+plot(tree)
+text(tree, use.n = TRUE)
+```
+
+```{r}
+table(zilli_2020$PC)
+```
+
+
+```{r}
+table(predict(tree, t="class"), zilli_2020$PC)
+```
+
+#### Segundo modelo
+
+```{r}
+tree2 <- rpart(PC ~ PU + BRO, data = zilli_2020)
+par(xpd = NA) # otherwise on some devices the text is clipped
+plot(tree2)
+text(tree2, use.n = TRUE)
+```
+
+```{r}
+table(predict(tree2, t="class"), zilli_2020$PC)
+```
+
+#### Terceiro modelo
+
+```{r}
+tree3 <- rpart(PC ~ PU + AP, data = zilli_2020)
+par(xpd = NA) # otherwise on some devices the text is clipped
+plot(tree3)
+text(tree3, use.n = TRUE)
+```
+
+```{r}
+table(predict(tree3, t="class"), zilli_2020$PC)
+```
+
+#### Quarto modelo
+
+```{r}
+tree4 <- rpart(PC ~ PU + AP + BRO + DABM, data = zilli_2020)
+par(xpd = NA) # otherwise on some devices the text is clipped
+plot(tree4)
+text(tree4, use.n = TRUE)
+```
+
+```{r}
+table(predict(tree4, t="class"), zilli_2020$PC)
+```
+
+#### Resultados
+
+```{r}
+zilli_2020$PCPrevisto <- predict(tree, t = "class")
+tukeyedar::eda_boxls(zilli_2020, PU, PCPrevisto)
+```
+
+```{r}
+zilli_2020$PCPrevisto <- predict(tree4, t = "class")
+tukeyedar::eda_boxls(zilli_2020, PU, PCPrevisto)
+```
+
+### K-Means
+
+```{r}
+df <- st_drop_geometry(zilli_2020)
+kclu <- kmeans(df[, c("PU", "NG", "ND", "NB")], centers = 3)
+table(kclu$cluster)
+```
+
+```{r}
+type2kclu = data.frame(
+                    PC = df$PC,
+                    cluster=kclu$cluster)
+table(type2kclu)
+```
+
+
+### KNN
+
+```{r}
+library(ggplot2)
+ggplot(zilli_2020, aes(x = AP, y = PU, color = PC)) +
+         geom_point()
+```
+
+
+```{r}
+library(caret)
+train <- zilli_2020[1:190, ]
+test <- zilli_2020[191:225, ]
+model <- knn3(PC ~ PU + AP, data = train, k = 5)
+p <- predict(model, newdata = train, type = "class")
+table(train$PC, p)
+```
+
+```{r}
+p1 <- predict(model, newdata = test, type = "class")
+table(test$PC, p1)
+```
+
+
+```{r}
+# cl <- zilli_2020[1:190, "PC", drop = T]
+# knn3Train(train, test, cl, k = 5, prob = TRUE)
+```
+
+```{r}
+zilli_2020$PCnovo <- c(p, p1)
+ggplot(zilli_2020, aes(x = AP, y = PU, color = PCnovo)) +
+         geom_point()
+```
+
+### NbClust
+
+```{r}
+library(NbClust)
+nb <- NbClust(data = df[, c("PU", "NG", "NB")], 
+              diss = NULL, distance = "euclidean", 
+              min.nc = 2, max.nc = 5, 
+              method = "kmeans", index = "all", alphaBeale = 0.1)
+```
+
+```{r}
+table(nb$Best.nc[1,])
+```
+
+
